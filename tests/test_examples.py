@@ -17,8 +17,10 @@ class ExamplesTest(unittest.TestCase):
         cls.runs = {}
         for name in example_names:
             output = Path(cls.temporary_directory.name) / name
-            # The WireViz sheet depends on the installed Graphviz, so the pinned runs leave it out.
-            cls.runs[name] = (output, run_generator(examples_directory / name / f"{name}.yaml", output, "--no-wireviz"))
+            # The WireViz sheet depends on the installed Graphviz, so the pinned runs leave it out. These are
+            # the only runs that write the PDF: every example's sheets go through cairosvg here.
+            cls.runs[name] = (output, run_generator(examples_directory / name / f"{name}.yaml", output, "--no-wireviz",
+                                                    pdf=True))
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -50,6 +52,18 @@ class ExamplesTest(unittest.TestCase):
                 with self.subTest(f"{name}.{sheet}"):
                     self.assertEqual((output / f"{name}.{sheet}.svg").read_text(),
                                      (golden_directory / f"{name}.{sheet}.svg").read_text())
+
+    def test_each_pdf_has_a_page_for_each_sheet(self) -> None:
+        try:
+            import cairosvg  # noqa: F401  (the generator writes no PDF without it)
+            from pypdf import PdfReader
+        except (ImportError, OSError) as missing:
+            self.skipTest(f"no PDF without cairosvg and pypdf: {missing}")
+        for name, (output, _) in self.runs.items():
+            with self.subTest(name):
+                sheets = list(output.glob(f"{name}.sheet*.svg"))
+                self.assertTrue(sheets)
+                self.assertEqual(len(PdfReader(output / f"{name}.pdf").pages), len(sheets))
 
     def test_the_flagship_example_passes_its_checks(self) -> None:
         self.assertEqual(self.runs["sensor-branch"][1].returncode, 0)

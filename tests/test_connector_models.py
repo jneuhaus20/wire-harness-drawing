@@ -82,16 +82,34 @@ class ConvertedMeshTest(unittest.TestCase):
 
 @unittest.skipUnless(converter_installed, "set WIRE_HARNESS_CONVERTER to a folder with occt-import-js installed")
 class ModelMeshTest(unittest.TestCase):
+    # A conversion takes about 2 s, so the fixture is converted once here and the tests share it.
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.temporary_directory = tempfile.TemporaryDirectory()
+        cls.cache = Path(cls.temporary_directory.name) / "cache"
+        cls.converted = cls.run_generator(harness_with_model(str(fixture_model)), cls.cache)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.temporary_directory.cleanup()
+
+    @staticmethod
+    def run_generator(source: str, cache: Path) -> tuple[str, str, dict]:
+        """The generator's stderr, checks report and J1 from the harness model, run with the given cache."""
+        with tempfile.TemporaryDirectory() as directory:
+            process = run_generator_on_text(source, Path(directory), "--no-wireviz", env={"WIRE_HARNESS_CACHE": str(cache)})
+            model = json.loads((Path(directory) / "harness.harness.json").read_text())
+            checks = (Path(directory) / "harness.checks.txt").read_text()
+        return process.stderr, checks, next(c for c in model["connectors"] if c["id"] == "J1")
+
     def generate(self, source: str, cache: Path) -> tuple[str, dict]:
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        process = run_generator_on_text(source, directory, "--no-wireviz", env={"WIRE_HARNESS_CACHE": str(cache)})
-        self.assertNotIn("Traceback", process.stderr, process.stderr)
-        model = json.loads((directory / "harness.harness.json").read_text())
-        return (directory / "harness.checks.txt").read_text(), next(c for c in model["connectors"] if c["id"] == "J1")
+        stderr, checks, j1 = self.run_generator(source, cache)
+        self.assertNotIn("Traceback", stderr, stderr)
+        return checks, j1
 
     def test_the_model_is_baked_into_the_harness_model_at_its_true_size(self) -> None:
-        cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        checks, j1 = self.generate(harness_with_model(str(fixture_model)), cache)
+        stderr, checks, j1 = self.converted
+        self.assertNotIn("Traceback", stderr, stderr)
         self.assertNotIn("body model", checks)
         mesh = j1["body"]["mesh"]
         self.assertLessEqual(mesh["triangles"], 8000)
@@ -102,8 +120,8 @@ class ModelMeshTest(unittest.TestCase):
         self.assertEqual(len(base64.b64decode(mesh["triangle_colors"])), mesh["triangles"])
 
     def test_a_converted_model_is_cached_and_reused(self) -> None:
-        cache = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.generate(harness_with_model(str(fixture_model)), cache)
+        cache = Path(self.enterContext(tempfile.TemporaryDirectory())) / "cache"
+        shutil.copytree(self.cache, cache)
         [cached] = (cache / "meshes").glob("*.json")
         cached.write_text(cached.read_text().replace('"triangles":', '"from_cache": true, "triangles":'))
         _, j1 = self.generate(harness_with_model(str(fixture_model)), cache)

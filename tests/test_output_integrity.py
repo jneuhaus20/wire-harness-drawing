@@ -95,20 +95,22 @@ class UncheckedDrawingTest(unittest.TestCase):
 
 
 class DrawingFitsTheSheetTest(unittest.TestCase):
+    # 12 branches fit and 13 do not. 16 leaves a margin, so a better layout does not make it fit; more
+    # only adds time (30 took 11 s a run, 16 takes 4 s).
     def test_ten_branches_are_drawn_tighter_to_fit(self) -> None:
         package = generate(self, ten_branch_harness())
         self.assertNotIn("does not fit", package.read("checks.txt"))
         self.assertNotIn("NOT FOR RELEASE", package.sheets()[0])
 
     def test_a_drawing_too_big_even_drawn_tight_is_an_error(self) -> None:
-        package = generate(self, many_branch_harness(30))
+        package = generate(self, many_branch_harness(16))
         checks = package.read("checks.txt")
         self.assertRegex(checks, r"ERROR +harness drawing does not fit sheet 1 even drawn at its tightest", checks)
         self.assertIn("NOT FOR RELEASE", package.sheets()[0])
 
     def test_check_only_reports_the_misfit_too(self) -> None:
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        process = run_generator_on_text(many_branch_harness(30), directory, "--check-only")
+        process = run_generator_on_text(many_branch_harness(16), directory, "--check-only")
         self.assertEqual(process.returncode, 1)
         self.assertIn("does not fit", process.stdout)
 

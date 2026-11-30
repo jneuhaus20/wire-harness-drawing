@@ -1,6 +1,7 @@
 """The project site shows every example and only examples, built from their sources by the same generator."""
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from tests.generator import example_names, repository, skill_directory
+from tests.generator import example_names, repository, skill_directory, without_pdf
 
 site_source = repository / "site"
 build_script = repository / "tools" / "build_site.py"
@@ -32,8 +33,9 @@ class SiteTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.temporary_directory = tempfile.TemporaryDirectory()
         cls.output = Path(cls.temporary_directory.name) / "_site"
+        # The site links no PDF, so its generator runs skip it.
         cls.process = subprocess.run([sys.executable, str(build_script), "--output", str(cls.output), "--no-wireviz"],
-                                     capture_output=True, text=True)
+                                     capture_output=True, text=True, env={**os.environ, **without_pdf})
         cls.page = (cls.output / "index.html").read_text() if (cls.output / "index.html").exists() else ""
 
     @classmethod
