@@ -130,16 +130,19 @@ test("the initial view fits the whole harness in a frame of any shape, without l
   }
 });
 
-test("the pinout popover puts each numbered contact where the model's face does, scaled evenly", () => {
+test("the pinout popover draws the maker's face to scale and puts each numbered contact where the face does", () => {
   const xlr = JSON.parse(readFileSync(new URL("examples/xlr-mic-cable/xlr-mic-cable.harness.json", root), "utf8"));
-  for (const connector of xlr.connectors) {
+  const withFaces = xlr.connectors.filter((connector) => connector.face);
+  assert.ok(withFaces.length, "the example states a face");
+  for (const connector of withFaces) {
     const svg = pinoutSvg(connector, xlr, null);
-    const circles = [...svg.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="10"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const circles = [...svg.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="[\d.]+" fill/g)].map((m) => [Number(m[1]), Number(m[2])]);
     const labels = [...svg.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]);
     const face = connector.face.cavities;
-    const [a, b] = Object.keys(face);
+    const [a] = Object.keys(face);
     const drawn = Object.fromEntries(labels.map((label, i) => [label, circles[i]]));
-    const scale = Math.hypot(drawn[b][0] - drawn[a][0], drawn[b][1] - drawn[a][1]) / Math.hypot(face[b][0] - face[a][0], face[b][1] - face[a][1]);
+    const scale = Number(svg.match(/scale\(([\d.]+)\)/)[1]);
+    assert.ok(svg.includes("<path d="), `${connector.id}: the face drawing's linework is drawn`);
     for (const [pin, [x, y]] of Object.entries(face)) {
       assert.ok(near(drawn[pin], [drawn[a][0] + scale * (x - face[a][0]), drawn[a][1] + scale * (y - face[a][1])], 0.01), `${connector.id} pin ${pin}`);
     }
@@ -190,7 +193,8 @@ test("a stated body is drawn at its size and colour; an unstated one is drawn pl
   assert.equal(j2.stated, false);
   assert.ok(Math.min(...j2.color) > 0.4, "an unstated body is a plain mid grey, not black");
   const dsub = buildScene({ ...stated, connectors: stated.connectors.map((c) => c.id === "J1" ? { ...c, body: { ...c.body, shape: "dsub" } } : c) });
-  assert.ok(bodyMesh(dsub.bodies.find((b) => b.connector.id === "J1")).positions.length > bodyMesh(j1).positions.length);
+  const faceless = { ...j1, connector: { ...j1.connector, face: null } };
+  assert.ok(bodyMesh(dsub.bodies.find((b) => b.connector.id === "J1")).positions.length > bodyMesh(faceless).positions.length, "a D-sub shell has more to it than a plain box");
 });
 
 test("a maker's model is decoded at its true size, turned so its mating face leads, and set behind its node", () => {
@@ -306,13 +310,14 @@ test("in 2D each loose wire is its own clickable wire, and a bundle lists only w
   assert.deepEqual(segmentContents(model, segment), { loose: ["W1"], cables: ["W5"] });
 });
 
-test("a round pinout is drawn whole, not clipped to its pins' bounding box", () => {
+test("a pinout draws the whole face drawing, not clipped to its pins' bounding box", () => {
   const model = JSON.parse(readFileSync(new URL("examples/xlr-mic-cable/xlr-mic-cable.harness.json", root), "utf8"));
-  for (const connector of model.connectors) {
+  for (const connector of model.connectors.filter((c) => c.face)) {
     const svg = pinoutSvg(connector, model, null);
     const [, width, height] = svg.match(/width="([\d.]+)" height="([\d.]+)"/).map(Number);
-    const [, cx, cy, r] = svg.match(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)"/).map(Number);
-    assert.ok(cx - r >= 0 && cy - r >= 0 && cx + r <= width && cy + r <= height, `${connector.id}: ${width}×${height}, circle ${cx},${cy} r${r}`);
+    const px = Number(svg.match(/scale\(([\d.]+)\)/)[1]);
+    const [, , faceWidth, faceHeight] = connector.face.viewBox;
+    assert.ok(width >= faceWidth * px && height >= faceHeight * px, `${connector.id}: ${width}×${height} holds the ${faceWidth}×${faceHeight} mm face at ${px} px/mm`);
   }
 });
 

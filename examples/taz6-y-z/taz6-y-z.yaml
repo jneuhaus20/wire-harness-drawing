@@ -35,6 +35,9 @@ connectors:
     pincount: 16
     gender: male
     contact: {pn: 16-02-0107, desc: "SL crimp pin, male, 22-24 AWG", manufacturer: Molex}
+    # face copied from Molex SD-70107-0001-0024, front view lengthened to 16 circuits by its table; circuit 1 at the right (triangle marks)
+    face: {view: mating face, source: "Molex SD-70107-0001-0024 rev H, front view; circuit 1 per its isometric and underside triangle marks", drawing: faces/70107-0015.svg,
+           cavity: 0.76, cavities: {1: [19.05, 0], 2: [16.51, 0], 3: [13.97, 0], 4: [11.43, 0], 5: [8.89, 0], 6: [6.35, 0], 7: [3.81, 0], 8: [1.27, 0], 9: [-1.27, 0], 10: [-3.81, 0], 11: [-6.35, 0], 12: [-8.89, 0], 13: [-11.43, 0], 14: [-13.97, 0], 15: [-16.51, 0], 16: [-19.05, 0]}}
     body: {model: meshes/70107-0015.json, rotate: [90, 0, 90], shape: box, length: 24.26, width: 42.67, height: 5.99, color: black}   # envelope measured from Molex's 3D model; black
     strip: 4
   J1:
@@ -47,6 +50,9 @@ connectors:
     gender: female
     contact: {pn: SPH-002T-P0.5S, desc: "PH crimp socket, 24-30 AWG", manufacturer: JST}
     awg: [24, 30]          # JST PH catalogue: SPH-002T-P0.5S takes 30-24 AWG, insulation 0.9-1.5 mm
+    # face: JST ePH.pdf dims (2.0 pitch, B 13.8, 4.5 thick) on a trace of the owner's mating-face photo; circuit 1 at the right
+    face: {view: mating face, source: "JST PH catalogue ePH.pdf (PHR housing) and owner's PHR-6 mating-face photo", drawing: faces/PHR-6.svg,
+           cavity: 0.7, cavities: {1: [5, 0], 2: [3, 0], 3: [1, 0], 4: [-1, 0], 5: [-3, 0], 6: [-5, 0]}}
     body: {shape: box, length: 6.35, width: 13.8, height: 4.5, color: natural}   # JST PH catalogue: PHR-6, B = 13.8, natural (white)
     strip: 2.5
   J2:
@@ -59,6 +65,9 @@ connectors:
     gender: female
     contact: {pn: SPH-002T-P0.5S, desc: "PH crimp socket, 24-30 AWG", manufacturer: JST}
     awg: [24, 30]          # JST PH catalogue: SPH-002T-P0.5S takes 30-24 AWG, insulation 0.9-1.5 mm
+    # face: JST ePH.pdf dims (2.0 pitch, B 13.8, 4.5 thick) on a trace of the owner's mating-face photo; circuit 1 at the right
+    face: {view: mating face, source: "JST PH catalogue ePH.pdf (PHR housing) and owner's PHR-6 mating-face photo", drawing: faces/PHR-6.svg,
+           cavity: 0.7, cavities: {1: [5, 0], 2: [3, 0], 3: [1, 0], 4: [-1, 0], 5: [-3, 0], 6: [-5, 0]}}
     body: {shape: box, length: 6.35, width: 13.8, height: 4.5, color: natural}   # JST PH catalogue: PHR-6, B = 13.8, natural (white)
     strip: 2.5
   J3:
@@ -71,6 +80,9 @@ connectors:
     gender: female
     contact: {pn: SPH-002T-P0.5S, desc: "PH crimp socket, 24-30 AWG", manufacturer: JST}
     awg: [24, 30]          # JST PH catalogue: SPH-002T-P0.5S takes 30-24 AWG, insulation 0.9-1.5 mm
+    # face: JST ePH.pdf dims (2.0 pitch, B 13.8, 4.5 thick) on a trace of the owner's mating-face photo; circuit 1 at the right
+    face: {view: mating face, source: "JST PH catalogue ePH.pdf (PHR housing) and owner's PHR-6 mating-face photo", drawing: faces/PHR-6.svg,
+           cavity: 0.7, cavities: {1: [5, 0], 2: [3, 0], 3: [1, 0], 4: [-1, 0], 5: [-3, 0], 6: [-5, 0]}}
     body: {shape: box, length: 6.35, width: 13.8, height: 4.5, color: natural}   # JST PH catalogue: PHR-6, B = 13.8, natural (white)
     strip: 2.5
 

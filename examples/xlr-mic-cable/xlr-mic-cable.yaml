@@ -16,7 +16,9 @@ connectors:
     pinlabels: [SHLD, HOT, COLD]
     gender: female
     shape: circular
-    face: {view: mating face, cavities: {1: [0, 0], 2: [-7.62, 0], 3: [-3.81, 4.45]}}
+    # face copied from Neutrik drawing ST-NC3FXX (DXF), front view: contacts in Ø2.5 bores
+    face: {view: mating face, source: "Neutrik ST-NC3FXX, front view", drawing: faces/NC3FXX.svg, cavity: 2.5,
+           cavities: {1: [4.05, 0], 2: [-4.05, 0], 3: [0, 3.95]}}
     body: {model: meshes/NC3FXX.json, rotate: [0, -90, 0], shape: cylinder, length: 72.94, diameter: 20.3, color: nickel}   # envelope measured from Neutrik's 3D model
   P2:
     label: TO DESK
@@ -28,7 +30,9 @@ connectors:
     pinlabels: [SHLD, HOT, COLD]
     gender: male
     shape: circular
-    face: {view: mating face, cavities: {1: [0, 0], 2: [7.62, 0], 3: [3.81, 3.81]}}
+    # face: shell from Neutrik's NC3MXX 3D model and the owner's male-XLR face drawing; inside, the ST-NC3FXX insert with 1 and 2 swapped
+    face: {view: mating face, source: "Neutrik NC3MXX 3D model (shell), owner's 6-pin male XLR face drawing (outline), Neutrik ST-NC3FXX front view (insert, 1 and 2 swapped)",
+           drawing: faces/NC3MXX.svg, cavity: 2.5, cavities: {1: [-4.05, 0], 2: [4.05, 0], 3: [0, 3.95]}}
     body: {model: meshes/NC3MXX.json, rotate: [0, -90, 0], shape: cylinder, length: 69.64, diameter: 20.33, color: nickel}   # envelope measured from Neutrik's 3D model
 cables:
   W1:

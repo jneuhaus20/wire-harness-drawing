@@ -660,21 +660,20 @@ function bodyMesh(body) {
 
 // ---------- Meshes ----------
 
-// The cavities of a datasheet body's mating face, as its face states them (seen from the front,
-// x right and y down), fitted within the face: a small dark square at each, at the mating end.
+// The cavities of a datasheet body's mating face, where the maker's face drawing puts them (mm,
+// seen from the front, x right and y down, origin on the connector's axis): a small dark square
+// at each, at the mating end, at true size unless the body drawn is smaller than the face.
 function cavityMeshes(body) {
   const face = body.connector?.face;
   if (!face || !body.stated || body.kind !== "connector") return [];
   const [x, y, z] = bodyFrame(body.axis), [length, height, width] = body.size;
   const cavities = Object.values(face.cavities);
-  const spanX = Math.max(...cavities.map(([cx]) => cx)), spanY = Math.max(...cavities.map(([, cy]) => cy));
-  const pitch = Math.min((width * 0.8) / Math.max(spanX, 1), (height * 0.8) / Math.max(spanY, 1));
-  const side = Math.min(pitch * 0.55, width * 0.2, height * 0.5);
+  const reachX = Math.max(...cavities.map(([cx]) => Math.abs(cx))) + face.cavity / 2;
+  const reachY = Math.max(...cavities.map(([, cy]) => Math.abs(cy))) + face.cavity / 2;
+  const fit = Math.min(1, (width / 2) / Math.max(reachX, 1e-6), (height / 2) / Math.max(reachY, 1e-6));
+  const side = face.cavity * fit;
   const end = add(body.centre, scale(x, length / 2));
-  return cavities.map(([cx, cy]) => {
-    const across = (cx - spanX / 2) * pitch, up = -(cy - spanY / 2) * pitch;
-    return boxMesh(add(end, add(scale(z, -across), scale(y, up))), body.axis, [side * 0.3, side, side], [0.12, 0.12, 0.12]);
-  });
+  return cavities.map(([cx, cy]) => boxMesh(add(end, add(scale(z, -cx * fit), scale(y, -cy * fit))), body.axis, [side * 0.3, side, side], [0.12, 0.12, 0.12]));
 }
 
 // A model placed on its body: model x along the body's axis, model z up, model y across (so the
@@ -1575,34 +1574,29 @@ class WireHarnessExplorer extends (globalThis.HTMLElement ?? class {}) {
   }
 }
 
-// A pinout from the connector's stated face: each cavity in its wire's colour, the chosen pin
-// ringed. Without a stated face there is no diagram.
+// A pinout from the connector's stated face: the maker's face drawing to scale, each cavity in
+// its wire's colour, the chosen pin ringed. Without a stated face there is no diagram.
 function pinoutSvg(connector, model, highlightPin) {
   if (!connector.face) return "";
-  const pitch = 28, radius = 10, margin = 12;
-  const cavities = Object.entries(connector.face.cavities);
-  const spanX = Math.max(...cavities.map(([, [x]]) => x)) * pitch, spanY = Math.max(...cavities.map(([, [, y]]) => y)) * pitch;
-  // A round face is drawn whole: a square frame round the circle, the cavities centred in it.
-  const round = connector.face.round;
-  const side = Math.max(spanX, spanY) + 2 * (radius + margin);
-  const width = round ? side * 1.1 : spanX + 2 * (radius + margin), height = round ? side * 1.1 : spanY + 2 * (radius + margin);
-  const offset = [(width - spanX) / 2 - radius - margin, (height - spanY) / 2 - radius - margin];
+  const face = connector.face, [left, top, faceWidth, faceHeight] = face.viewBox;
+  const px = Math.min(300 / faceWidth, 200 / faceHeight, 14), margin = 8;
+  const width = faceWidth * px + 2 * margin, height = faceHeight * px + 2 * margin;
+  const place = ([x, y]) => [margin + (x - left) * px, margin + (y - top) * px];
+  const radius = Math.max(face.cavity * px / 2, 5);
   const colorOf = (pin) => {
     const wire = model.wires.find((w) => (w.from.connector === connector.id && w.from.pin === pin) || (w.to.connector === connector.id && w.to.pin === pin));
     return wire?.colors?.[0] || "none";
   };
-  const outline = connector.face.round
-    ? `<ellipse cx="${width / 2}" cy="${height / 2}" rx="${width / 2 - 1}" ry="${height / 2 - 1}" fill="var(--ground)" stroke="var(--ink)"/>`
-    : `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="6" fill="var(--ground)" stroke="var(--ink)"/>`;
-  const marks = cavities.map(([pin, [x, y]]) => {
-    const cx = offset[0] + radius + margin + x * pitch, cy = offset[1] + radius + margin + y * pitch;
+  const linework = `<g transform="translate(${margin - left * px} ${margin - top * px}) scale(${px})" fill="none" stroke="var(--ink)" stroke-width="${0.9 / px}" stroke-linejoin="round">${face.paths.map((d) => `<path d="${escapeHtml(d)}"/>`).join("")}</g>`;
+  const marks = Object.entries(face.cavities).map(([pin, at]) => {
+    const [cx, cy] = place(at);
     const ring = pin === highlightPin ? `<circle cx="${cx}" cy="${cy}" r="${radius + 3.5}" fill="none" stroke="var(--select)" stroke-width="3"/>` : "";
     return `${ring}<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${colorOf(pin)}" stroke="var(--ink)"/>
-      <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--panel)" stroke-width="2">${escapeHtml(pin)}</text>`;
+      <text x="${cx}" y="${cy + Math.min(radius, 10) * 0.35}" text-anchor="middle" font-size="${Math.min(10, radius * 1.2)}" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--panel)" stroke-width="2">${escapeHtml(pin)}</text>`;
   }).join("");
-  return `<svg role="img" aria-label="${escapeHtml(connector.id)} pinout, ${escapeHtml(connector.face.view)}" width="${width}" height="${height}"
-    viewBox="0 0 ${width} ${height}" style="display:block;margin:0 auto 6px">${outline}${marks}</svg>
-    <div class="eyebrow" style="text-align:center">${escapeHtml(connector.face.view)}</div>`;
+  return `<svg role="img" aria-label="${escapeHtml(connector.id)} pinout, ${escapeHtml(face.view)}" width="${width}" height="${height}"
+    viewBox="0 0 ${width} ${height}" style="display:block;margin:0 auto 6px">${linework}${marks}</svg>
+    <div class="eyebrow" style="text-align:center">${escapeHtml(face.view)}</div>`;
 }
 
 // A cable is cut as one item: at each end the leads beyond the jacket, the jacket stripped back,

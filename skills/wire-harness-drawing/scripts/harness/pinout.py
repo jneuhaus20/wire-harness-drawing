@@ -1,14 +1,15 @@
-"""A connector's pinout diagram, drawn only from a cavity layout the source states."""
+"""A connector's pinout diagram, drawn to scale from the maker's face drawing the source cites."""
 import math
 from dataclasses import dataclass
 
 from harness.source import chosen_color, HarnessSource, cavity_positions, color_parts, display_color, wire_end
-from harness.svg import ink, rect, text
+from harness.svg import ink, text
 
-cavity_pitch = 24
-cavity_radius = 8
-outline_margin = 14
 title_height = 20
+margin = 8
+largest_face = (340, 200)   # the face drawing is scaled evenly to fit within this, in px
+largest_scale = 14          # px per mm, so a small face is not blown up past legibility
+smallest_mark = 5           # px: a cavity mark is never drawn smaller than this radius
 
 
 # A block drawn at a position the table flow chooses.
@@ -22,35 +23,33 @@ class Figure:
         return self.svg_at(x, y)
 
 
-# Positions in cavity pitches: a grid is already in pitches, a ring is spread so neighbouring
-# cavities sit a pitch apart, and explicit positions are scaled so the closest two do.
-def scaled_positions(connector: dict) -> dict[str, tuple[float, float]]:
-    """Cavity positions in pitches, with the top-left cavity bound at (0, 0)."""
-    positions = cavity_positions(connector)
-    face = connector.get("face") or {}
-    if "ring" in face:
-        radius = max(1.0, len(positions) / (2 * math.pi))
-        positions = {pin: (x * radius, y * radius) for pin, (x, y) in positions.items()}
-    elif "cavities" in face and len(positions) > 1:
-        points = list(positions.values())
-        closest = min(math.dist(a, b) for i, a in enumerate(points) for b in points[i + 1:]) or 1
-        positions = {pin: (x / closest, y / closest) for pin, (x, y) in positions.items()}
-    left = min(x for x, _ in positions.values())
-    top = min(y for _, y in positions.values())
-    return {pin: (x - left, y - top) for pin, (x, y) in positions.items()}
-
-
 def is_dark(color: str) -> bool:
     red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
     return 0.299 * red + 0.587 * green + 0.114 * blue < 140
 
 
-# Each cavity is filled with the colour of the wire in it (its base colour), empty cavities
-# are white, and each carries its pin name. A ring or circular connector gets a round outline.
+def cavity_diameter(face: dict, positions: dict[str, tuple[float, float]]) -> float:
+    """The cavity diameter in mm: as the face states it, else 0.6 of the closest two cavities' spacing."""
+    if face.get("cavity"):
+        return float(face["cavity"])
+    points = list(positions.values())
+    if len(points) < 2:
+        return face["_drawing"]["viewBox"][2] * 0.1
+    return 0.6 * min(math.dist(a, b) for i, a in enumerate(points) for b in points[i + 1:])
+
+
+def face_scale(view_box: list[float]) -> float:
+    """px per mm at which a face drawing is drawn: even in x and y, so it is to scale."""
+    return min(largest_face[0] / view_box[2], largest_face[1] / view_box[3], largest_scale)
+
+
+# The face is the maker's linework, scaled evenly; each cavity is filled with the colour of the
+# wire in it (its base colour), empty cavities are white, and each carries its pin name.
 def pinout_figure(source: HarnessSource, designator: str, connector: dict) -> Figure | None:
     """The pinout diagram of a connector with a stated face, or None."""
-    positions = scaled_positions(connector) if cavity_positions(connector) else {}
-    if not positions:
+    face = connector.get("face") or {}
+    positions = cavity_positions(connector)
+    if not positions or not face.get("_drawing"):
         return None
     wire_colors = {}
     for wire in source["wires"]:
@@ -58,33 +57,29 @@ def pinout_figure(source: HarnessSource, designator: str, connector: dict) -> Fi
             end_designator, pin = wire_end(wire[end])
             if end_designator == designator and pin not in wire_colors and chosen_color(wire):
                 wire_colors[pin] = display_color(color_parts(chosen_color(wire))[0])
-    span_x = max(x for x, _ in positions.values()) * cavity_pitch
-    span_y = max(y for _, y in positions.values()) * cavity_pitch
-    face = connector["face"]
-    round_outline = "ring" in face or connector.get("shape") == "circular"
+    view_box, paths = face["_drawing"]["viewBox"], face["_drawing"]["paths"]
+    scale = face_scale(view_box)
+    face_width, face_height = view_box[2] * scale, view_box[3] * scale
+    mark = max(cavity_diameter(face, positions) * scale / 2, smallest_mark)
     title = f"{designator} PINOUT, {face.get('view', 'mating face').upper()}"
-    inner = cavity_radius + outline_margin
-    width = max(span_x + 2 * inner, len(title) * 6.5)
-    height = title_height + span_y + 2 * inner
+    width = max(face_width + 2 * margin, len(title) * 6.5)
+    height = title_height + face_height + 2 * margin
 
     def svg_at(x: float, y: float) -> str:
-        left = x + (width - span_x) / 2
-        top = y + title_height + inner
-        out = [f'<g class="pinout" data-connector="{designator}">',
-               text(x + width / 2, y + 12, title, 10.5, "middle", "bold")]
-        if round_outline:
-            radius = max(span_x, span_y) / 2 + inner
-            out.append(f'<ellipse cx="{left + span_x / 2:.1f}" cy="{top + span_y / 2:.1f}" rx="{radius:.1f}" ry="{radius:.1f}" '
-                       f'fill="#f3f3f3" stroke="{ink}" stroke-width="1.2"/>')
-        else:
-            out.append(rect(left - inner, top - inner, span_x + 2 * inner, span_y + 2 * inner, fill="#f3f3f3", stroke_width=1.2,
-                            extra='rx="6"'))
-        for pin, (column, row) in positions.items():
-            cx, cy = left + column * cavity_pitch, top + row * cavity_pitch
+        left = x + (width - face_width) / 2
+        top = y + title_height + margin
+        place = lambda mx, my: (left + (mx - view_box[0]) * scale, top + (my - view_box[1]) * scale)  # noqa: E731
+        out = [f'<g class="pinout" data-connector="{designator}" data-scale="{scale:.4f}">',
+               text(x + width / 2, y + 12, title, 10.5, "middle", "bold"),
+               f'<g class="face" transform="translate({left - view_box[0] * scale:.2f} {top - view_box[1] * scale:.2f}) scale({scale:.4f})" '
+               f'fill="none" stroke="{ink}" stroke-width="{0.7 / scale:.4f}" stroke-linejoin="round">'
+               + "".join(f'<path d="{d}"/>' for d in paths) + "</g>"]
+        for pin, (mx, my) in positions.items():
+            cx, cy = place(mx, my)
             fill = wire_colors.get(pin, "white")
             label_color = "white" if fill != "white" and is_dark(fill) else ink
-            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{cavity_radius}" fill="{fill}" stroke="{ink}" stroke-width="1"/>')
-            out.append(text(cx, cy + 3, pin, 8, "middle", "bold", fill=label_color))
+            out.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{mark:.2f}" fill="{fill}" stroke="{ink}" stroke-width="0.8"/>')
+            out.append(text(cx, cy + min(mark, 8) * 0.38, pin, min(8, mark * 1.1), "middle", "bold", fill=label_color))
         out.append("</g>")
         return "".join(out)
 

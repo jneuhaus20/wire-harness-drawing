@@ -1,7 +1,10 @@
 """Reject source values the generator cannot compute with, before anything is computed."""
+import math
 import re
+from pathlib import Path
 
-from harness.source import (Findings, body_color, body_shapes, HarnessSource, connector_genders, connector_shapes, face_layouts, face_views,
+from harness.faces import read_face_drawing
+from harness.source import (Findings, body_color, body_shapes, HarnessSource, connector_genders, connector_shapes, face_views,
                             format_length, iec_color_code, is_number, undecided_colors, pins_of, unit_conventions)
 
 
@@ -11,7 +14,7 @@ from harness.source import (Findings, body_color, body_shapes, HarnessSource, co
 def validate_source(source: HarnessSource, findings: Findings) -> None:
     """Report and remove values in the source that are the wrong kind of thing."""
     validate_drawing(source["drawing"], findings)
-    validate_connectors(source["connectors"], findings)
+    validate_connectors(source["connectors"], findings, Path(source.get("_folder", ".")))
     validate_cables(source["cables"], findings)
     read_colors(source, findings)
     expand_cables(source, findings)
@@ -70,7 +73,7 @@ def validate_drawing(drawing: dict, findings: Findings) -> None:
         findings.error(f"drawing.tolerance has no row with upto: null; lengths over {format_length(largest)} have no tolerance")
 
 
-def validate_connectors(connectors: dict, findings: Findings) -> None:
+def validate_connectors(connectors: dict, findings: Findings, folder: Path = Path(".")) -> None:
     """Check each connector's wire allowance, shape, gender and face layout."""
     for designator, connector in connectors.items():
         if "wire_allowance" in connector and not is_number(connector["wire_allowance"]):
@@ -86,7 +89,7 @@ def validate_connectors(connectors: dict, findings: Findings) -> None:
             if problems:
                 connector.pop("body")
         if "face" in connector:
-            problems = face_problems(designator, connector)
+            problems = face_problems(designator, connector, folder)
             for problem in problems:
                 findings.error(problem)
             if problems:
@@ -113,37 +116,52 @@ def body_problems(designator: str, body) -> list[str]:
     return problems
 
 
-# A face states one layout that places every pin, seen from a known side. A face with any
+# A face is copied from the maker's drawing and cites it: its linework is a face drawing (an SVG
+# in mm, see harness.faces), and every pin's cavity is placed in mm in that drawing's frame,
+# inside it. A layout made up rather than copied (a grid or a ring) is refused. A face with any
 # problem is dropped, so no pinout is drawn from it.
-def face_problems(designator: str, connector: dict) -> list[str]:
-    """What is wrong with a connector's face layout."""
+def face_problems(designator: str, connector: dict, folder: Path = Path(".")) -> list[str]:
+    """What is wrong with a connector's face; a sound face gets its drawing read in as face["_drawing"]."""
     face = connector["face"]
     if not isinstance(face, dict):
-        return [f"{designator}: face must be a mapping with grid, ring or cavities"]
+        return [f"{designator}: face must be a mapping with source, drawing and cavities"]
     problems = []
+    for made_up in ("grid", "ring"):
+        if made_up in face:
+            problems.append(f"{designator}: face {made_up} is not accepted: copy the face from the maker's drawing "
+                            "(face.drawing) and cite it (face.source); if the drawing cannot be found, ask for it")
     if face.get("view", "mating face") not in face_views:
         problems.append(f"{designator}: face view '{face['view']}' is not {' or '.join(face_views)}")
-    layouts = [layout for layout in face_layouts if layout in face]
-    if len(layouts) != 1:
-        return problems + [f"{designator}: face must give exactly one of grid, ring or cavities"]
-    pins = pins_of(connector)
-    if "grid" in face:
-        grid = face["grid"]
-        if not (isinstance(grid, list) and len(grid) == 2 and all(isinstance(n, int) and n > 0 for n in grid)):
-            return problems + [f"{designator}: face grid must be [rows, columns]"]
-        if grid[0] * grid[1] < len(pins):
-            problems.append(f"{designator}: face grid {grid[0]}×{grid[1]} has {grid[0] * grid[1]} cavities for {len(pins)} pins")
-        if face.get("numbering", "rows") not in ("rows", "columns"):
-            problems.append(f"{designator}: face numbering '{face['numbering']}' is not rows or columns")
-    if "cavities" in face:
-        cavities = face["cavities"]
-        if not isinstance(cavities, dict):
-            return problems + [f"{designator}: face cavities must map each pin to [x, y]"]
-        placed = {str(pin) for pin, position in cavities.items()
-                  if isinstance(position, list) and len(position) == 2 and all(is_number(v) for v in position)}
-        unplaced = [pin for pin in pins if pin not in placed]
-        if unplaced:
-            problems.append(f"{designator}: face cavities do not place pins {', '.join(unplaced)}")
+    if not (isinstance(face.get("source"), str) and face["source"].strip()):
+        problems.append(f"{designator}: face source must name the maker's drawing the face is copied from")
+    drawing = None
+    if not (isinstance(face.get("drawing"), str) and face["drawing"].strip()):
+        problems.append(f"{designator}: face drawing must be the SVG copied from the maker's drawing")
+    else:
+        drawing, problem = read_face_drawing(folder / face["drawing"])
+        if problem:
+            problems.append(f"{designator}: {problem}")
+    if "cavity" in face and not (is_number(face["cavity"]) and float(face["cavity"]) > 0):
+        problems.append(f"{designator}: face cavity must be the cavity diameter in mm, above 0")
+    cavities = face.get("cavities")
+    if not isinstance(cavities, dict):
+        return problems + [f"{designator}: face cavities must map each pin to [x, y] in mm"]
+    placed = {str(pin): position for pin, position in cavities.items()
+              if isinstance(position, list) and len(position) == 2 and all(is_number(v) for v in position)}
+    unplaced = [pin for pin in pins_of(connector) if pin not in placed]
+    if unplaced:
+        problems.append(f"{designator}: face cavities do not place pins {', '.join(unplaced)}")
+    if drawing:
+        left, top, width, height = drawing["viewBox"]
+        outside = [pin for pin, (x, y) in placed.items()
+                   if not (left <= float(x) <= left + width and top <= float(y) <= top + height)]
+        if outside:
+            problems.append(f"{designator}: face cavities {', '.join(outside)} lie outside face drawing {face['drawing']}")
+        points = [(float(x), float(y)) for x, y in placed.values()]
+        if any(math.dist(a, b) < 1e-6 for i, a in enumerate(points) for b in points[i + 1:]):
+            problems.append(f"{designator}: face cavities put two pins in one place")
+    if not problems:
+        face["_drawing"] = drawing
     return problems
 
 
