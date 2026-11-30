@@ -363,3 +363,48 @@ test("a popover goes where the reader can see it: inside the part of the frame o
   const [, top2] = placePopover({ width: 700, height: 280 }, [390, 140, 410, 160], [], visible);
   assert.ok(top2 >= 0 && top2 + 280 <= 300);
 });
+
+test("in 2D a maker's model is filled solid: every face is wound the same way, so none cancels another", () => {
+  const xlr = JSON.parse(readFileSync(new URL("examples/xlr-mic-cable/xlr-mic-cable.harness.json", root), "utf8"));
+  const svg = planBodySvg(buildPlan(xlr).bodies.find((b) => b.connector.id === "P1"));
+  const fills = [...svg.matchAll(/<path d="([^"]+)" fill="rgb/g)].map((m) => m[1]);
+  assert.ok(fills.length);
+  // Corners are written to 0.1, which can tip a sliver either way, so the test is on area:
+  // faces wound against the rest would be a large share of it.
+  let signed = 0, total = 0;
+  for (const d of fills) {
+    for (const triangle of d.split("Z").filter(Boolean)) {
+      const [a, b, c] = triangle.slice(1).split("L").map((p) => p.split(",").map(Number));
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      signed += area; total += Math.abs(area);
+    }
+  }
+  assert.ok(signed > 0.99 * total, `${signed} of ${total}`);
+});
+
+test("in 3D each wire fans out of its bundle into its own cavity in its connector's rear end, slim enough to fit", () => {
+  for (const [name, id] of [["taz6-y-z", "P1"], ["taz6-y-z", "J2"], ["sensor-branch", "J3"], ["xlr-mic-cable", "P1"]]) {
+    const model = JSON.parse(readFileSync(new URL(`examples/${name}/${name}.harness.json`, root), "utf8"));
+    const scene = buildScene(model);
+    const body = scene.bodies.find((b) => b.connector.id === id);
+    const rear = body.centre.map((v, k) => v - body.axis[k] * body.size[0] / 2);
+    const ends = scene.wires.flatMap(({ wire, points, radii }) => [[wire.from, 0], [wire.to, points.length - 1]]
+      .filter(([end]) => end.connector === id).map(([end, i]) => ({ pin: end.pin, point: points[i], radius: radii[i] })));
+    assert.ok(ends.length > 1, `${name} ${id}`);
+    const cavities = body.connector.face.cavities;
+    for (const end of ends) {
+      // On the rear end's plane, where the face drawing puts the pin relative to the others.
+      const along = end.point.reduce((sum, v, k) => sum + (v - rear[k]) * body.axis[k], 0);
+      assert.ok(Math.abs(along) < 1e-6, `${name} ${id} pin ${end.pin} ends ${along} off the rear end`);
+    }
+    for (const a of ends) for (const b of ends) {
+      if (a.pin === b.pin) continue;
+      const apart = Math.hypot(...a.point.map((v, k) => v - b.point[k]));
+      const drawn = Math.hypot(cavities[a.pin][0] - cavities[b.pin][0], cavities[a.pin][1] - cavities[b.pin][1]);
+      assert.ok(a.radius + b.radius <= apart * 0.91, `${name} ${id}: pins ${a.pin} and ${b.pin} overlap`);
+    }
+    const ratios = ends.slice(1).map((e) => Math.hypot(...e.point.map((v, k) => v - ends[0].point[k]))
+      / Math.hypot(cavities[e.pin][0] - cavities[ends[0].pin][0], cavities[e.pin][1] - cavities[ends[0].pin][1]));
+    assert.ok(Math.max(...ratios) - Math.min(...ratios) < 1e-6 * Math.max(...ratios), `${name} ${id}: ends are the face drawing to one scale`);
+  }
+});
