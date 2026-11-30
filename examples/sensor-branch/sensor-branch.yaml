@@ -30,7 +30,10 @@ connectors:
     accessories: [{desc: "Cable clamp kit, DE-9, zinc, 4-40, 9.4 mm max", pn: 5745171-5, manufacturer: TE}]
     # with its cable clamp: flange 30.8 wide (TE drawing C-747904), clamp 1.910 in long, 0.620 in thick (TE drawing C-5745171),
     # nickel-plated zinc; 6.1 mm of D-shell beyond the flange
-    body: {shape: dsub, length: 54.6, width: 30.8, height: 15.7, color: nickel}
+    # 3D: the connector (D-shell, flange, contacts) of the owner's DB9 STEP (Autodesk Inventor, 2017), its plastic hood left out:
+    # male, Ø1.00 pins at 2.77 x 2.84, flange 30.8 x 12.5, as TE's drawing; its contacts sit 0.255 off the shell centre, as modelled.
+    # The cable clamp is not in that model, so it is not drawn in 3D; the shape below is the fallback when the mesh is absent.
+    body: {model: meshes/5-747904-2.json, rotate: [-90, 0, 90], shape: dsub, length: 54.6, width: 30.8, height: 15.7, color: nickel}
     awg: [20, 28]          # TE states 20 AWG maximum for the solder cup and no minimum; 28 is this drawing's floor
   J1:
     label: SENSOR A
