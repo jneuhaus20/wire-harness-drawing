@@ -20,6 +20,8 @@ from tests.generator import repository, run_generator
 faces = [
     # Neutrik ST-NC3FXX (nc3fxx-2.dxf), front view: contact bores at x ±4.05 and (0, 3.95) below the axis, 1 at the right
     ("xlr-mic-cable", "P1", "NC3FXX.svg", {"1": (4.05, 0), "2": (-4.05, 0), "3": (0, 3.95)}),
+    # NC3MXX: the female's insert mirrored left to right, so 1 and 2 trade places (owner's statement)
+    ("xlr-mic-cable", "P2", "NC3MXX.svg", {"1": (-4.05, 0), "2": (4.05, 0), "3": (0, 3.95)}),
     # TE C-5-747904-2 rev V, front view: 2.77 pitch, rows 2.84 apart, "1" printed top left and "9" bottom right
     ("sensor-branch", "P1", "5-747904-2.svg", {"1": (-5.54, -1.42), "2": (-2.77, -1.42), "3": (0, -1.42), "4": (2.77, -1.42),
                                                "5": (5.54, -1.42), "6": (-4.115, 1.42), "7": (-1.345, 1.42), "8": (1.42, 1.42),
