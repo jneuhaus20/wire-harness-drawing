@@ -193,7 +193,8 @@ test("a stated body is drawn at its size and colour; an unstated one is drawn pl
   assert.equal(j2.stated, false);
   assert.ok(Math.min(...j2.color) > 0.4, "an unstated body is a plain mid grey, not black");
   const dsub = buildScene({ ...stated, connectors: stated.connectors.map((c) => c.id === "J1" ? { ...c, body: { ...c.body, shape: "dsub" } } : c) });
-  assert.ok(bodyMesh(dsub.bodies.find((b) => b.connector.id === "J1")).positions.length > bodyMesh(j1).positions.length);
+  const faceless = { ...j1, connector: { ...j1.connector, face: null } };
+  assert.ok(bodyMesh(dsub.bodies.find((b) => b.connector.id === "J1")).positions.length > bodyMesh(faceless).positions.length, "a D-sub shell has more to it than a plain box");
 });
 
 test("a maker's model is decoded at its true size, turned so its mating face leads, and set behind its node", () => {

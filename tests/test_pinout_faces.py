@@ -27,6 +27,8 @@ faces = [
     # Molex 26950000-SD, 2695 front view shortened to 4 circuits by its DIM A table: 2.54 pitch, circuit 1 at the left
     ("sensor-branch", "J1", "22-01-3047.svg", {"1": (-3.81, 0), "2": (-1.27, 0), "3": (1.27, 0), "4": (3.81, 0)}),
     ("sensor-branch", "J3", "22-01-3057.svg", {"1": (-5.08, 0), "2": (-2.54, 0), "3": (0, 0), "4": (2.54, 0), "5": (5.08, 0)}),
+    # JST PH catalogue ePH.pdf: 2.0 pitch; no face-on view, so the outline is traced from the owner's photo; circuit 1 at the right
+    ("taz6-y-z", "J1", "PHR-6.svg", {"1": (5, 0), "2": (3, 0), "3": (1, 0), "4": (-1, 0), "5": (-3, 0), "6": (-5, 0)}),
 ]
 
 
@@ -75,7 +77,7 @@ class PinoutFaceTest(unittest.TestCase):
             with self.subTest(f"{example} {designator}"):
                 svg = (repository / "examples" / example / "faces" / drawing).read_text()
                 self.assertIn('data-units="mm"', svg)
-                self.assertRegex(svg, r'data-source="[^"]*(Neutrik|TE|Molex)[^"]*"')
+                self.assertRegex(svg, r'data-source="[^"]*(Neutrik|TE|Molex|JST)[^"]*"')
 
     def test_the_drawings_pinout_draws_the_face_to_scale_with_each_numbered_contact_where_the_drawing_puts_it(self) -> None:
         for example, designator, drawing, contacts in faces:

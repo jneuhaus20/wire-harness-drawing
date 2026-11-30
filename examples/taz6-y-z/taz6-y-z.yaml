@@ -47,6 +47,9 @@ connectors:
     gender: female
     contact: {pn: SPH-002T-P0.5S, desc: "PH crimp socket, 24-30 AWG", manufacturer: JST}
     awg: [24, 30]          # JST PH catalogue: SPH-002T-P0.5S takes 30-24 AWG, insulation 0.9-1.5 mm
+    # face: JST ePH.pdf dims (2.0 pitch, B 13.8, 4.5 thick) on a trace of the owner's mating-face photo; circuit 1 at the right
+    face: {view: mating face, source: "JST PH catalogue ePH.pdf (PHR housing) and owner's PHR-6 mating-face photo", drawing: faces/PHR-6.svg,
+           cavity: 0.7, cavities: {1: [5, 0], 2: [3, 0], 3: [1, 0], 4: [-1, 0], 5: [-3, 0], 6: [-5, 0]}}
     body: {shape: box, length: 6.35, width: 13.8, height: 4.5, color: natural}   # JST PH catalogue: PHR-6, B = 13.8, natural (white)
     strip: 2.5
   J2:
@@ -59,6 +62,9 @@ connectors:
     gender: female
     contact: {pn: SPH-002T-P0.5S, desc: "PH crimp socket, 24-30 AWG", manufacturer: JST}
     awg: [24, 30]          # JST PH catalogue: SPH-002T-P0.5S takes 30-24 AWG, insulation 0.9-1.5 mm
+    # face: JST ePH.pdf dims (2.0 pitch, B 13.8, 4.5 thick) on a trace of the owner's mating-face photo; circuit 1 at the right
+    face: {view: mating face, source: "JST PH catalogue ePH.pdf (PHR housing) and owner's PHR-6 mating-face photo", drawing: faces/PHR-6.svg,
+           cavity: 0.7, cavities: {1: [5, 0], 2: [3, 0], 3: [1, 0], 4: [-1, 0], 5: [-3, 0], 6: [-5, 0]}}
     body: {shape: box, length: 6.35, width: 13.8, height: 4.5, color: natural}   # JST PH catalogue: PHR-6, B = 13.8, natural (white)
     strip: 2.5
   J3:
@@ -71,6 +77,9 @@ connectors:
     gender: female
     contact: {pn: SPH-002T-P0.5S, desc: "PH crimp socket, 24-30 AWG", manufacturer: JST}
     awg: [24, 30]          # JST PH catalogue: SPH-002T-P0.5S takes 30-24 AWG, insulation 0.9-1.5 mm
+    # face: JST ePH.pdf dims (2.0 pitch, B 13.8, 4.5 thick) on a trace of the owner's mating-face photo; circuit 1 at the right
+    face: {view: mating face, source: "JST PH catalogue ePH.pdf (PHR housing) and owner's PHR-6 mating-face photo", drawing: faces/PHR-6.svg,
+           cavity: 0.7, cavities: {1: [5, 0], 2: [3, 0], 3: [1, 0], 4: [-1, 0], 5: [-3, 0], 6: [-5, 0]}}
     body: {shape: box, length: 6.35, width: 13.8, height: 4.5, color: natural}   # JST PH catalogue: PHR-6, B = 13.8, natural (white)
     strip: 2.5
 
