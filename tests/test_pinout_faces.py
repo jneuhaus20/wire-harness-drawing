@@ -29,6 +29,8 @@ faces = [
     # Molex 26950000-SD, 2695 front view shortened to 4 circuits by its DIM A table: 2.54 pitch, circuit 1 at the left
     ("sensor-branch", "J1", "22-01-3047.svg", {"1": (-3.81, 0), "2": (-1.27, 0), "3": (1.27, 0), "4": (3.81, 0)}),
     ("sensor-branch", "J3", "22-01-3057.svg", {"1": (-5.08, 0), "2": (-2.54, 0), "3": (0, 0), "4": (2.54, 0), "5": (5.08, 0)}),
+    # Molex SD-70107-0001-0024: 2.54 pitch, lengthened to 16 circuits; circuit 1 at the right per its triangle marks
+    ("taz6-y-z", "P1", "70107-0015.svg", {str(n): (19.05 - (n - 1) * 2.54, 0) for n in range(1, 17)}),
     # JST PH catalogue ePH.pdf: 2.0 pitch; no face-on view, so the outline is traced from the owner's photo; circuit 1 at the right
     ("taz6-y-z", "J1", "PHR-6.svg", {"1": (5, 0), "2": (3, 0), "3": (1, 0), "4": (-1, 0), "5": (-3, 0), "6": (-5, 0)}),
 ]
