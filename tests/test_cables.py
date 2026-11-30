@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from tests.generator import run_generator_on_text, example_text
-from tests.test_bad_input import BadInputTest
+from tests import test_bad_input
 from tests.test_output_integrity import GeneratedPackage, svg_texts
 
 from harness.explorer_model import harness_model  # noqa: E402  (tests.generator puts scripts/ on the path)
@@ -197,7 +197,7 @@ layout:
 
 
 class VersionOneCableTest(unittest.TestCase):
-    findings_for = BadInputTest.findings_for
+    findings_for = test_bad_input.BadInputTest.findings_for
 
     def test_a_conductor_count_is_an_error_not_a_crash(self) -> None:
         findings = self.findings_for(version_one_cable)

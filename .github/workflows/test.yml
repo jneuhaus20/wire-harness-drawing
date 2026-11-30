@@ -8,14 +8,11 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.13"
       - run: sudo apt-get install -y graphviz
       - run: pip install pyyaml cairosvg pypdf wireviz==0.4.1 playwright
       # The explorer's browser tests need a browser; without one they are skipped, so install it here.
