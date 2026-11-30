@@ -33,33 +33,21 @@ class GenericConnectorTest(unittest.TestCase):
 
 
 class CavityLayoutTest(unittest.TestCase):
-    def test_a_grid_numbers_its_cavities_row_by_row(self) -> None:
-        positions = cavity_positions({"pincount": 6, "face": {"grid": [2, 3]}})
-        self.assertEqual(positions, {"1": (0, 0), "2": (1, 0), "3": (2, 0), "4": (0, 1), "5": (1, 1), "6": (2, 1)})
-
-    def test_a_grid_can_number_column_by_column(self) -> None:
-        positions = cavity_positions({"pincount": 4, "face": {"grid": [2, 2], "numbering": "columns"}})
-        self.assertEqual(positions, {"1": (0, 0), "2": (0, 1), "3": (1, 0), "4": (1, 1)})
-
-    def test_a_ring_starts_at_the_top_and_runs_clockwise(self) -> None:
-        positions = cavity_positions({"pincount": 4, "face": {"ring": True}})
-        self.assertEqual({pin: (round(x, 6), round(y, 6)) for pin, (x, y) in positions.items()},
-                         {"1": (0, -1), "2": (1, 0), "3": (0, 1), "4": (-1, 0)})
-
-    def test_explicit_cavities_are_used_as_given(self) -> None:
+    def test_cavities_are_used_as_given_in_mm(self) -> None:
         positions = cavity_positions({"pins": ["A", "B"], "face": {"cavities": {"A": [0, 0], "B": [3.5, 1]}}})
         self.assertEqual(positions, {"A": (0, 0), "B": (3.5, 1)})
 
-    def test_no_stated_layout_means_no_positions(self) -> None:
+    def test_no_stated_face_means_no_positions(self) -> None:
         self.assertEqual(cavity_positions({"pincount": 4}), {})
 
 
 class PinoutDiagramTest(unittest.TestCase):
     def test_a_connector_with_a_stated_face_gets_a_pinout_diagram(self) -> None:
         tables = generate(self, generic_harness).sheets()[1]
-        diagram = re.search(r'<g class="pinout" data-connector="J1">(.*?)</g>', tables, re.S)
+        diagram = re.search(r'<g class="pinout" data-connector="J1"[^>]*>(.*?</g>.*?)</g>', tables, re.S)
         self.assertIsNotNone(diagram)
         self.assertEqual(diagram.group(1).count("<circle"), 4)
+        self.assertIn('<g class="face"', diagram.group(1), "the maker's face drawing is drawn")
         self.assertIn(f'fill="{display_colors["BK"]}"', diagram.group(1), "pin 1 carries the BK wire")
         self.assertIn(">J1 PINOUT, MATING FACE<", tables)
 
@@ -79,17 +67,27 @@ class ConnectorValueTest(unittest.TestCase):
         self.assertIn("ERROR  P1: shape 'oval' is not rectangular or circular", findings)
         self.assertIn("ERROR  P1: gender 'both' is not male or female", findings)
 
-    def test_a_grid_must_hold_every_pin(self) -> None:
-        self.assertIn("ERROR  J1: face grid 1×3 has 3 cavities for 4 pins",
-                      self.findings_for(("grid: [1, 4]", "grid: [1, 3]")))
+    def test_a_made_up_grid_or_ring_is_refused(self) -> None:
+        findings = self.findings_for(("cavities: {1: [-3.81, 0], 2: [-1.27, 0], 3: [1.27, 0], 4: [3.81, 0]}}", "grid: [1, 4], ring: true}"))
+        self.assertIn("ERROR  J1: face grid is not accepted: copy the face from the maker's drawing", findings)
+        self.assertIn("ERROR  J1: face ring is not accepted", findings)
 
-    def test_explicit_cavities_must_place_every_pin(self) -> None:
-        self.assertIn("ERROR  J1: face cavities do not place pins 3, 4",
-                      self.findings_for(("grid: [1, 4]", "cavities: {1: [0, 0], 2: [1, 0]}")))
+    def test_a_face_cites_its_source_and_its_drawing(self) -> None:
+        findings = self.findings_for(('source: "Molex sales drawing 26950000-SD, 2695 front (mating) view", drawing: faces/22-01-3047.svg,', ""))
+        self.assertIn("ERROR  J1: face source must name the maker's drawing the face is copied from", findings)
+        self.assertIn("ERROR  J1: face drawing must be the SVG copied from the maker's drawing", findings)
 
-    def test_a_face_names_one_layout_and_a_known_view(self) -> None:
-        findings = self.findings_for(("grid: [1, 4], view: mating face", "grid: [1, 4], ring: true, view: side"))
-        self.assertIn("ERROR  J1: face must give exactly one of grid, ring or cavities", findings)
+    def test_a_face_drawing_must_exist(self) -> None:
+        self.assertIn("ERROR  J1: face drawing missing.svg not found",
+                      self.findings_for(("drawing: faces/22-01-3047.svg", "drawing: faces/missing.svg")))
+
+    def test_cavities_must_place_every_pin_inside_the_drawing(self) -> None:
+        findings = self.findings_for(("cavities: {1: [-3.81, 0], 2: [-1.27, 0], 3: [1.27, 0], 4: [3.81, 0]}", "cavities: {1: [-3.81, 0], 2: [40, 0]}"))
+        self.assertIn("ERROR  J1: face cavities do not place pins 3, 4", findings)
+        self.assertIn("ERROR  J1: face cavities 2 lie outside face drawing faces/22-01-3047.svg", findings)
+
+    def test_a_face_names_a_known_view(self) -> None:
+        findings = self.findings_for(("view: mating face, source:", "view: side, source:"))
         self.assertIn("ERROR  J1: face view 'side' is not mating face or rear", findings)
 
 

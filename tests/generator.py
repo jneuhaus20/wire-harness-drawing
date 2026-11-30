@@ -40,4 +40,8 @@ def run_generator_on_text(source_text: str, output_directory: Path, *options: st
     """Write a harness source into output_directory as harness.yaml and run the generator on it."""
     source = output_directory / "harness.yaml"
     source.write_text(source_text)
+    # A face names its drawing relative to the source; the examples' face drawings come along.
+    for drawing in examples_directory.glob("*/faces/*.svg"):
+        (output_directory / "faces").mkdir(exist_ok=True)
+        (output_directory / "faces" / drawing.name).write_bytes(drawing.read_bytes())
     return run_generator(source, output_directory, *options, env=env)

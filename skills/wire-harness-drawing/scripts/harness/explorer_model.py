@@ -1,7 +1,7 @@
 """The harness model the explorer component draws: one JSON document per harness, built from the same analysis as the drawing."""
 from harness.formboard import segment_dimension_label, segment_path
-from harness.pinout import scaled_positions
-from harness.source import body_color, chosen_color, format_length, color_parts, display_color, is_generic, is_splice, pin_label, pins_of, wire_end
+from harness.pinout import cavity_diameter
+from harness.source import body_color, cavity_positions, chosen_color, format_length, color_parts, display_color, is_generic, is_splice, pin_label, pins_of, wire_end
 
 model_format = "wire-harness-explorer/1"
 
@@ -9,10 +9,12 @@ model_format = "wire-harness-explorer/1"
 def connector_entry(designator: str, connector: dict) -> dict:
     """One connector: what it is, its pins, and its face when the source states one."""
     face = None
-    if connector.get("face"):
-        face = {"view": connector["face"].get("view", "mating face"),
-                "round": "ring" in connector["face"] or connector.get("shape") == "circular",
-                "cavities": {pin: [round(x, 3), round(y, 3)] for pin, (x, y) in scaled_positions(connector).items()}}
+    if (connector.get("face") or {}).get("_drawing"):
+        stated, positions = connector["face"], cavity_positions(connector)
+        face = {"view": stated.get("view", "mating face"), "source": stated["source"],
+                "viewBox": stated["_drawing"]["viewBox"], "paths": stated["_drawing"]["paths"],
+                "cavity": round(cavity_diameter(stated, positions), 3),
+                "cavities": {pin: [round(x, 3), round(y, 3)] for pin, (x, y) in positions.items()}}
     return {"id": designator, "label": connector.get("label", ""), "type": connector.get("type", ""),
             "part_number": connector.get("pn", ""), "manufacturer": connector.get("manufacturer", ""),
             "splice": is_splice(connector), "generic": is_generic(connector),

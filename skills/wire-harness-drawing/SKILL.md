@@ -27,7 +27,7 @@ From one `harness.yaml`, `scripts/harnessgen.py` (in this skill's directory) wri
 ## Workflow
 
 1. **Collect inputs. Do not guess any of these; fetch datasheets.**
-   - Every connector: designator, family, gender, P/N + manufacturer, cavity numbering (from the datasheet drawing, and which face it is viewed from), contact P/N and AWG range, strip length, backshell/accessories.
+   - Every connector: designator, family, gender, P/N + manufacturer, cavity numbering and face geometry (copied from the maker's drawing, and which face it is viewed from; see "Connector faces"), contact P/N and AWG range, strip length, backshell/accessories.
    - The connection source of truth (pin list, netlist, schematic). If the project already holds this as data, generate `harness.yaml` from that data rather than retyping it.
    - Routing: where the harness branches and each segment length (from CAD, a 3D model, or tape measure on the machine). Add service loop where a connector must be unplugged or the harness moves.
    - Wire: type (e.g. UL1007/1015, PTFE), gauge per current, colours (IEC 60757 two-letter codes: BK BN RD OG YE GN BU VT GY WH PK TQ; stripes concatenated, e.g. GNYE; common spellings such as BLK, black or WHT/BLU are read as their codes, and anything else is drawn grey with a WARN).
@@ -49,7 +49,7 @@ Setup (once per machine): `pip install pyyaml wireviz cairosvg pypdf` and Graphv
 - **Reference designators** (external, common practice/aerospace): P = plug (free connector), J = jack/receptacle (fixed), SP or BS = splice (don't mix), E = unterminated end/lug, W = wire or cable (a cable's conductors are named within it, W5-RD), T = twist group.
 - **Labels** (external, IPC/WHMA-A-620 §12.4 as cited by L3 60102381): at most 12 in (300 mm) from the end of a breakout or the rear of the connector accessory; text reads toward the connector; position dimensioned from datum to label centre.
 - **Twists** (external): "TWIST INDICATED WIRES PER IPC/WHMA-A-620"; L3Harris examples are ≥4 twists/inch pairs, 3 triples, 2.5 quads. The default note cites the standard without a rate; add a rate in notes when the signal needs one. Twisting shortens a wire's reach, so cut lengths add `drawing.twist_takeup` (default 3 %, a shop convention; set it from your twist rate) over the segments the group runs through together, and a note states it. A pair twisted inside a cable is the cable's own: it is shown in the cable list and takes no take-up.
-- **Pinout view**: state whether a connector table is mating face or wire-insertion side (`view:`), because the two are mirror images. A pinout diagram is drawn only from a `face:` the source states, taken from the connector's datasheet; without one the connector gets its pin table and no diagram.
+- **Pinout view**: state whether a connector table is mating face or wire-insertion side (`view:`), because the two are mirror images. A pinout diagram is drawn only from a `face:` copied from the maker's drawing (see "Connector faces"); without one the connector gets its pin table and no diagram.
 - **Sealed connectors**: `sealed: true` makes empty cavities show "(seal)" and adds an INFO line for sealing plugs.
 - **Not to scale**: harness drawings are normally NTS; dimensions govern. With `layout.nodes`, sheet 1 is drawn to a standard scale (1:k on A3, stated in the title block). A segment whose length is unknown (TBD or a minimum) carries a break mark on the bundle. A 1:1 nailboard print is a separate step this tool does not do (see Limits).
 
@@ -57,7 +57,7 @@ Setup (once per machine): `pip install pyyaml wireviz cairosvg pypdf` and Graphv
 
 Every ERROR marks the package NOT FOR RELEASE. Read every WARN and fix it or say why it stands.
 
-- **Source values**: a value of the wrong kind (gauge with no unit, length or `round_to` not a number above 0, `units` other than mm or in, `twist_takeup` not a percentage, an unknown `shape` or `gender`, a face that does not place every pin) is reported as an ERROR and left out. A colour that is not a colour is a WARN and drawn grey.
+- **Source values**: a value of the wrong kind (gauge with no unit, length or `round_to` not a number above 0, `units` other than mm or in, `twist_takeup` not a percentage, an unknown `shape` or `gender`, a face that cites no source, has no face drawing, is a made-up `grid` or `ring`, or does not place every pin inside its drawing) is reported as an ERROR and left out. A colour that is not a colour is a WARN and drawn grey.
 - **Wires**: undefined connector or pin; an end with no pin on a multi-pin connector; duplicate wire ids; a wire missing an end; more than one wire in a cavity without a splice or `double_crimp`; a signal name that differs from the pin label (WARN); a gauge outside the contact's `awg` range (WARN, one line per connector: the shop confirms the crimp), or not in AWG where a range is stated (WARN).
 - **Connectors**: no part number (WARN, drawn generic); defined but unused (WARN); labelled pins left unwired (WARN); a splice joining fewer than 3 wires (WARN); empty sealed cavities (INFO).
 - **Twists and cables**: a twist group of one wire, or whose wires end at different connectors (WARN); a conductor with neither colour nor number; `conductors` that is not a list of mappings (v1.0's conductor count) or a wire with the old `cable` key; a breakout that is not a length of 0 or more, or names a node the jacket does not end at; a cable with no conductors (WARN) or whose conductors share no run for its jacket.
@@ -98,10 +98,12 @@ connectors:
     sealed: false   view: "mating face"   double_crimp: [pin, ...]   loops: [[1, 2]]
     hide_unused: false     # hide empty pins in the WireViz diagram
     shape: rectangular | circular    gender: male | female    # optional; drawn on sheet 1
-    face:                  # optional cavity layout, as seen from its view; draws a pinout diagram. Give exactly one of:
-      {grid: [rows, columns], numbering: rows | columns, view: mating face | rear}
-      {ring: true, view: ...}                        # pins evenly round a circle, clockwise from the top
-      {cavities: {1: [x, y], 2: [x, y]}, view: ...}  # any layout, y down
+    face:                  # optional; copied from the maker's drawing (see "Connector faces"); draws a pinout diagram
+      view: mating face | rear
+      source: "TE C-5-747904-2 rev V, front view"   # the maker's drawing it is copied from
+      drawing: faces/5-747904-2.svg                  # that drawing's face linework, mm, y down, beside the source
+      cavities: {1: [-5.54, -1.42], 2: [-2.77, -1.42]}   # each pin where that drawing puts it, mm, same frame
+      cavity: 1.02                                   # cavity or contact diameter from the drawing, mm (optional)
     # no pn: a generic connector (part not chosen). P1: {pincount: 6} is enough; it is drawn dashed and pale,
     # captioned GENERIC 6-PIN, its BOM line reads "Generic 6-position connector" with P/N TBD, and the checks WARN.
     body: {shape: box | cylinder | dsub, length: 6.35, width: 13.8, height: 4.5, color: natural}
@@ -163,6 +165,18 @@ expect:
   nets: {GND: ["P1:1", "J1:1"], ...}
 ```
 
+## Connector faces
+
+Connectors are standardised and drawn by their makers. **Never make up a face**: not its outline, keying, contact positions, spacing, numbering or viewing side, and not from memory, a generic pattern, a PCB footprint (footprints place pads, not contacts) or a picture of a similar part. Find the maker's drawing and copy it, or copy the standard that defines the face, and cite it.
+
+1. Fetch the maker's drawing for the exact part number: its DXF or customer drawing first (Neutrik, TE and Molex publish them on the part page), else the sales drawing PDF. Ask the user before downloading, and never accept a site's terms for them.
+2. Copy the view that shows the face from the stated side (front/mating view, or rear/wire side). Take the linework itself: DXF entities in mm, or a PDF's vector paths scaled by the view's own dimensions. Keep the outline, keying, ribs and cavities; leave out dimension lines, leaders, arrowheads and text.
+3. Write it as an SVG in mm with y down, origin on the connector axis or housing centre: `viewBox` in mm, `data-units="mm"`, `data-view`, and `data-source` naming the drawing, its revision, file and URL, the view and its scale, and anything done to it.
+4. A drawing made for a different circuit count (a series drawing with a DIM A/B table) is changed only by that drawing's own table: cut on the centre line and move each half, then add or remove cavities at the drawing's pitch. Say so in `data-source`.
+5. Number the cavities only as the drawing (or the standard) numbers them, for example the "1" and "9" TE prints on a D-sub face or the circuit-1 mark Molex draws in a housing's bottom view. Put each pin's position in `face.cavities`, in the same frame, and the cavity or contact diameter in `face.cavity`.
+
+**Failing to find the drawing is an error, not a reason to improvise.** Leave that connector without a `face:` and ask the user for the drawing: a download link they can fetch, the file, or a screenshot of the face view. If the drawing does not say which cavity is circuit 1, ask the user for a source that does.
+
 ## Connector bodies
 
 The 3D view draws each connector body from the best source there is, in this order. Never guess a dimension.
@@ -183,7 +197,7 @@ To give a harness an interactive 2D/3D view (in a build guide, a README, a docs 
 
 ## Limits (say these when they matter)
 
-- Connector bodies on sheet 1 are boxes. A pinout diagram is drawn only from a `face:` taken from the datasheet; keying and clocking details go in a note with the manufacturer's drawing.
+- Connector bodies on sheet 1 are boxes. A pinout diagram is drawn only from a `face:` copied from the maker's drawing, to scale; the diagram shows that drawing's keying, and anything the face view cannot show goes in a note with the drawing.
 - Layout is automatic: the farthest-reaching child continues the trunk, other branches alternate above and below, and branches leaving a node on one side bend together so none cross. A crowded harness is drawn tighter to fit one A3 sheet; one that still does not fit, or cannot be drawn without overlaps, is reported as an ERROR, and is best split into sub-harnesses joined at an in-line connector.
 - A cable's `shield: true` is drawn on the cable in the 3D view and the wiring diagram; list its drain wire as a `drain: true` conductor. Overbraid termination goes in the notes.
 - No 1:1 formboard/nailboard print. With routing geometry, sheet 1 is to a standard scale, not full size.

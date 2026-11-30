@@ -41,7 +41,9 @@ class ExampleModelTest(unittest.TestCase):
         j1 = next(c for c in self.model["connectors"] if c["id"] == "J1")
         self.assertEqual(j1["pins"][2], {"pin": "3", "label": "SCL"})
         self.assertEqual(j1["face"]["view"], "mating face")
-        self.assertEqual(j1["face"]["cavities"]["4"], [3, 0])
+        self.assertEqual(j1["face"]["cavities"]["4"], [3.81, 0])
+        self.assertEqual(j1["face"]["viewBox"], [-6, -4, 12, 8])
+        self.assertEqual(j1["face"]["cavity"], 1.37)
         e1 = next(c for c in self.model["connectors"] if c["id"] == "E1")
         self.assertIsNone(e1["face"])
 

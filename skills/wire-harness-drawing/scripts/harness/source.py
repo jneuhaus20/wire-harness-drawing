@@ -1,5 +1,4 @@
 """The harness source: reading it, the findings about it, and the conventions it is read by."""
-import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -155,7 +154,6 @@ def is_splice(connector: dict) -> bool:
 connector_shapes = ("rectangular", "circular")
 connector_genders = ("male", "female")
 face_views = ("mating face", "rear")
-face_layouts = ("grid", "ring", "cavities")
 
 
 def is_generic(connector: dict) -> bool:
@@ -163,26 +161,14 @@ def is_generic(connector: dict) -> bool:
     return not connector.get("pn") and not is_splice(connector)
 
 
-# A stated cavity layout, as seen from its stated view: a rows × columns grid numbered along
-# rows (or columns), a ring numbered clockwise from the top, or explicit positions. Positions
-# are in cavity pitches with y down; they are empty when the source states no layout.
+# A face is copied from the maker's drawing, never made up: its outline is that drawing's
+# linework (face.drawing, an SVG in mm, y down), and each pin's cavity is where that drawing puts
+# it, in the same frame. Positions are empty when the source states no face.
 def cavity_positions(connector: dict) -> dict[str, tuple[float, float]]:
-    """Where each pin's cavity sits on the connector face."""
+    """Where each pin's cavity sits on the connector face, in mm in its drawing's frame."""
     face = connector.get("face") or {}
-    pins = pins_of(connector)
-    if "grid" in face:
-        rows, columns = face["grid"]
-        by_columns = face.get("numbering") == "columns"
-        return {pin: ((index // rows, index % rows) if by_columns else (index % columns, index // columns))
-                for index, pin in enumerate(pins)}
-    if "ring" in face:
-        count = len(pins)
-        return {pin: (math.sin(2 * math.pi * index / count), -math.cos(2 * math.pi * index / count))
-                for index, pin in enumerate(pins)}
-    if "cavities" in face:
-        cavities = {str(pin): tuple(position) for pin, position in face["cavities"].items()}
-        return {pin: cavities[pin] for pin in pins}
-    return {}
+    cavities = {str(pin): tuple(float(v) for v in position) for pin, position in (face.get("cavities") or {}).items()}
+    return {pin: cavities[pin] for pin in pins_of(connector) if pin in cavities}
 
 
 def pins_of(connector: dict) -> list[str]:
