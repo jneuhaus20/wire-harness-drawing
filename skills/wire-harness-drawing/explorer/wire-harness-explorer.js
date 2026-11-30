@@ -242,6 +242,7 @@ function buildScene(model, overrides = {}) {
   const jackets = cableSheaths(model, segmentByKey, sizes);
   const bodies = model.nodes.filter((node) => node.kind !== "breakout")
     .map((node) => connectorBody(segments, positions[node.id], connectors[node.id], sizes, spliceLift[node.id]));
+  fanIntoCavities(wires, bodies, model, sizes);
   const breakouts = model.nodes.filter((node) => node.kind === "breakout").map((node) => positions[node.id]);
   const points = [...wires.flatMap((wire) => wire.points),
     ...bodies.flatMap((body) => [add(body.centre, scale(body.axis, body.size[0] / 2)), subtract(body.centre, scale(body.axis, body.size[0] / 2))])];
@@ -610,7 +611,7 @@ function connectorBody(segments, centre, connector, sizes, lift) {
   const size = stated ? [connector.body.length, connector.body.height, connector.body.width].map((value) => value * sizes.bodyScale)
     : [sizes.bodyLength, connector.shape === "circular" ? width : sizes.bodyHeight, width];
   const color = stated ? hexToRgb(connector.body.color) : [0.92, 0.92, 0.9];
-  return { connector, kind: "connector", centre: add(near, scale(axis, size[0] / 2)), axis, size, color, stated, placeholder: !stated,
+  return { connector, kind: "connector", centre: add(near, scale(axis, size[0] / 2)), axis, size, color, stated, placeholder: !stated, scale: sizes.bodyScale,
            shape: stated ? connector.body.shape : connector.shape === "circular" ? "cylinder" : "box" };
 }
 
@@ -666,14 +667,64 @@ function bodyMesh(body) {
 function cavityMeshes(body) {
   const face = body.connector?.face;
   if (!face || !body.stated || body.kind !== "connector") return [];
-  const [x, y, z] = bodyFrame(body.axis), [length, height, width] = body.size;
-  const cavities = Object.values(face.cavities);
+  const fit = faceFit(body), side = face.cavity * fit;
+  return Object.keys(face.cavities).map((pin) => boxMesh(cavityPoint(body, pin, "front"), body.axis, [side * 0.3, side, side], [0.12, 0.12, 0.12]));
+}
+
+// Scene units per mm of a body's face drawing: the body's own scale, shrunk if need be so the
+// cavities stay within a datasheet box's ends.
+function faceFit(body) {
+  const face = body.connector.face, s = body.scale ?? 1;
+  if (body.shape === "model") return s;
+  const [, height, width] = body.size, cavities = Object.values(face.cavities);
   const reachX = Math.max(...cavities.map(([cx]) => Math.abs(cx))) + face.cavity / 2;
   const reachY = Math.max(...cavities.map(([, cy]) => Math.abs(cy))) + face.cavity / 2;
-  const fit = Math.min(1, (width / 2) / Math.max(reachX, 1e-6), (height / 2) / Math.max(reachY, 1e-6));
-  const side = face.cavity * fit;
-  const end = add(body.centre, scale(x, length / 2));
-  return cavities.map(([cx, cy]) => boxMesh(add(end, add(scale(z, -cx * fit), scale(y, -cy * fit))), body.axis, [side * 0.3, side, side], [0.12, 0.12, 0.12]));
+  return Math.min(s, (width / 2) / Math.max(reachX, 1e-6), (height / 2) / Math.max(reachY, 1e-6));
+}
+
+// Where a pin's cavity meets the body's mating ("front") or wire ("rear") end, in the scene.
+// The face drawing is the mating face seen from the front, y down: its x runs along -z of the
+// body's frame and its y along -y.
+function cavityPoint(body, pin, end) {
+  const at = body.connector?.face?.cavities?.[pin];
+  if (!at) return null;
+  const [x, y, z] = bodyFrame(body.axis), fit = faceFit(body);
+  const face = add(body.centre, scale(x, (end === "front" ? 1 : -1) * body.size[0] / 2));
+  return add(face, add(scale(z, -at[0] * fit), scale(y, -at[1] * fit)));
+}
+
+// Over the last stretch before a connector whose face is stated, each wire leaves its bundle
+// and runs to its own cavity in the connector's rear end, slimming to fit between its
+// neighbours. The stretch is the cable's breakout where the wire is in a cable, else the
+// distance a bundle's wires take to leave it.
+function fanIntoCavities(wires, bodies, model, sizes) {
+  const bodyById = Object.fromEntries(bodies.filter((b) => b.kind === "connector" && b.connector.face).map((b) => [b.connector.id, b]));
+  const cables = Object.fromEntries((model.cables || []).map((cable) => [cable.id, cable]));
+  const smooth = (t) => { const c = Math.min(Math.max(t, 0), 1); return c * c * (3 - 2 * c); };
+  for (const entry of wires) {
+    const { wire, points } = entry;
+    const radii = points.map(() => sizes.wire);
+    for (const [end, index] of [[wire.from, 0], [wire.to, points.length - 1]]) {
+      const body = bodyById[end?.connector];
+      if (!body || wire.route[index ? wire.route.length - 1 : 0] !== end.connector) continue;
+      const target = cavityPoint(body, end.pin, "rear");
+      if (!target) continue;
+      const cavities = Object.values(body.connector.face.cavities);
+      const pitch = Math.min(...cavities.flatMap((a, i) => cavities.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+      const slim = Math.min(sizes.wire, 0.45 * (isFinite(pitch) ? pitch : body.connector.face.cavity * 2) * faceFit(body));
+      const breakout = model.geometry !== "schematic" && wire.cable ? cables[wire.cable]?.breakouts?.[end.connector] : null;
+      const distances = runLengths(index ? [...points].reverse() : points);
+      const stretch = Math.min(0.9 * (breakout || sizes.exit), distances.at(-1) / 3);
+      const delta = subtract(target, points[index]);
+      distances.forEach((gap, k) => {
+        if (gap >= stretch) return;
+        const i = index ? points.length - 1 - k : k, weight = smooth(1 - gap / stretch);
+        points[i] = add(points[i], scale(delta, weight));
+        radii[i] = Math.min(radii[i], sizes.wire + (slim - sizes.wire) * weight);
+      });
+    }
+    entry.radii = radii;
+  }
 }
 
 // A model placed on its body: model x along the body's axis, model z up, model y across (so the
@@ -693,6 +744,7 @@ function modelMesh(body) {
 }
 
 function tubeMesh(points, radius, sides, color) {
+  const radiusAt = typeof radius === "function" ? radius : () => radius;
   const positions = [], normals = [], colors = [], indices = [];
   let normal = normalize(cross(subtract(points[1], points[0]), [0, 1, 0]));
   if (!isFinite(normal[0]) || length(normal) < 0.5) normal = [0, 0, 1];
@@ -703,7 +755,7 @@ function tubeMesh(points, radius, sides, color) {
     for (let k = 0; k < sides; k++) {
       const angle = (2 * Math.PI * k) / sides;
       const direction = add(scale(normal, Math.cos(angle)), scale(binormal, Math.sin(angle)));
-      positions.push(...add(points[i], scale(direction, radius)));
+      positions.push(...add(points[i], scale(direction, radiusAt(i))));
       normals.push(...direction);
       colors.push(...(typeof color === "function" ? color(i, k) : color));
     }
@@ -1144,11 +1196,11 @@ class WireHarnessExplorer extends (globalThis.HTMLElement ?? class {}) {
     // A striped wire carries its stripe as a helix round the insulation, as a tracer stripe
     // runs, so it shows from every side.
     const sides = 12, stripePitch = this._scene.sizes.wire * 14;
-    for (const { wire, points, colors } of this._scene.wires) {
+    for (const { wire, points, colors, radii } of this._scene.wires) {
       const distances = runLengths(points);
       const color = colors.length > 1
         ? (i, k) => (((k / sides + distances[i] / stripePitch) % 1) < 0.34 ? colors[1] : colors[0]) : colors[0];
-      renderer.upload(meshes, `wire:${wire.id}`, tubeMesh(points, this._scene.sizes.wire, sides, color));
+      renderer.upload(meshes, `wire:${wire.id}`, tubeMesh(points, radii ? (i) => radii[i] : this._scene.sizes.wire, sides, color));
     }
     for (const jacket of this._scene.jackets) {
       renderer.upload(meshes, `cable:${jacket.cable}`, tubeMesh(jacket.points, jacket.radius, 20, jacket.color ? hexToRgb(jacket.color) : [0.27, 0.27, 0.28]));
@@ -1657,8 +1709,11 @@ function planBodySvg(body) {
     const faces = new Map();
     for (let t = 0; t < model.indices.length / 3; t++) {
       const corners = [0, 1, 2].map((k) => place(model.points[model.indices[3 * t + k]]));
-      const area = Math.abs((corners[1][0] - corners[0][0]) * (corners[2][2] - corners[0][2]) - (corners[2][0] - corners[0][0]) * (corners[1][2] - corners[0][2]));
-      if (area < 0.02) continue;
+      const signed = (corners[1][0] - corners[0][0]) * (corners[2][2] - corners[0][2]) - (corners[2][0] - corners[0][0]) * (corners[1][2] - corners[0][2]);
+      if (Math.abs(signed) < 0.02) continue;
+      // Faces seen from below wind the other way; under the nonzero fill rule they would cancel the
+      // faces above them and leave holes, so every triangle is wound the same way.
+      if (signed < 0) corners.reverse();
       const colour = `rgb(${model.colors[t].map((v) => Math.round(v * 255)).join(",")})`;
       faces.set(colour, (faces.get(colour) || "") + `M${corners.map((c) => `${c[0].toFixed(1)},${c[2].toFixed(1)}`).join("L")}Z`);
     }
