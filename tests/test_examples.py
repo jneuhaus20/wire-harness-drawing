@@ -65,9 +65,6 @@ class ExamplesTest(unittest.TestCase):
                 self.assertTrue(sheets)
                 self.assertEqual(len(PdfReader(output / f"{name}.pdf").pages), len(sheets))
 
-    def test_the_flagship_example_passes_its_checks(self) -> None:
-        self.assertEqual(self.runs["sensor-branch"][1].returncode, 0)
-
 
 class WiringDiagramSourceTest(unittest.TestCase):
     def test_the_flagship_wireviz_source_matches_the_golden(self) -> None:

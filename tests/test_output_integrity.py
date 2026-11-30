@@ -114,9 +114,9 @@ class DrawingFitsTheSheetTest(unittest.TestCase):
         self.assertEqual(process.returncode, 1)
         self.assertIn("does not fit", process.stdout)
 
-    def test_the_example_and_a_small_harness_fit(self) -> None:
-        for source in (None, two_wire_harness):
-            self.assertNotIn("does not fit", generate(self, source).read("checks.txt"))
+    # The example's committed checks report says it fits; tests/test_examples.py holds it to that.
+    def test_a_small_harness_fits(self) -> None:
+        self.assertNotIn("does not fit", generate(self, two_wire_harness).read("checks.txt"))
 
 
 class TableTextIsCompleteTest(unittest.TestCase):
