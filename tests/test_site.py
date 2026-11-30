@@ -1,4 +1,5 @@
 """The project site shows every example and only examples, built from their sources by the same generator."""
+import hashlib
 import html
 import json
 import re
@@ -40,6 +41,14 @@ class SiteTest(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls.temporary_directory.cleanup()
 
+    def test_each_script_and_stylesheet_is_named_by_its_contents_so_no_cached_copy_meets_newer_models(self) -> None:
+        references = re.findall(r'<(?:script[^>]*\ssrc|link[^>]*rel="stylesheet"[^>]*\shref)="([^"]+)"', self.page)
+        self.assertIn("wire-harness-explorer.js", " ".join(references))
+        for reference in references:
+            with self.subTest(reference):
+                name, _, version = reference.partition("?v=")
+                self.assertEqual(version, hashlib.sha256((self.output / name).read_bytes()).hexdigest()[:12])
+
     def test_the_site_builds(self) -> None:
         self.assertEqual(self.process.returncode, 0, self.process.stdout + self.process.stderr)
 
@@ -64,7 +73,7 @@ class SiteTest(unittest.TestCase):
     def test_every_local_link_and_asset_exists(self) -> None:
         for reference in re.findall(r'(?:href|src)="([^"#:]+)"', self.page):
             with self.subTest(reference):
-                self.assertTrue((self.output / reference).exists(), reference)
+                self.assertTrue((self.output / reference.partition("?")[0]).exists(), reference)
 
     # Numbers in the page's prose are bound to an example's model, never typed in.
     def test_every_bound_number_resolves_in_its_model(self) -> None:
