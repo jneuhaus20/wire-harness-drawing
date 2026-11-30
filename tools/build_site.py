@@ -9,6 +9,7 @@ The page's examples are filled in at build time from what the generator wrote:
   <wire-harness-explorer data-model="split-cable">              that example's model, inline
 """
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -40,7 +41,7 @@ def main(arguments: list[str]) -> int:
         if not generate_example(source, options.output / "examples" / source.stem, options.no_wireviz):
             return 1
     for page in options.output.glob("*.html"):
-        page.write_text(filled_page(page.read_text(), options.output))
+        page.write_text(versioned_assets(filled_page(page.read_text(), options.output), options.output))
     print(options.output)
     return 0
 
@@ -69,6 +70,19 @@ def filled_page(page: str, site: Path) -> str:
                   lambda match: match[1] + html.escape((site / match[2]).read_text(), quote=False) + match[3], page)
     return re.sub(r'(<wire-harness-explorer[^>]*data-model="([^"]+)"[^>]*>)',
                   lambda match: match[1] + inline_model(site, match[2]), page)
+
+
+# A page carries its examples' models inline, so it must never meet a component from an older
+# build: a browser may keep a script or stylesheet cached after the page itself is fresh. Each
+# local script and stylesheet is named with a hash of its contents, so a changed file is a new URL.
+def versioned_assets(page: str, site: Path) -> str:
+    """The page with each local script src and stylesheet href named with ?v= and its content hash."""
+    def versioned(match: re.Match) -> str:
+        asset = site / match[2]
+        if not asset.is_file():
+            return match[0]
+        return f'{match[1]}{match[2]}?v={hashlib.sha256(asset.read_bytes()).hexdigest()[:12]}"'
+    return re.sub(r'(<(?:script[^>]*\ssrc|link[^>]*rel="stylesheet"[^>]*\shref)=")([\w./-]+\.(?:js|css))"', versioned, page)
 
 
 def example_model(site: Path, name: str) -> dict:

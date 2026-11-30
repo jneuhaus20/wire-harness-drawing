@@ -327,7 +327,11 @@ test("in 2D a connector is drawn as its part: a maker's model as its silhouette,
   const p1 = planBodySvg(plan.bodies.find((b) => b.connector.id === "P1"));
   assert.match(p1, /class="silhouette"/);
   const sensor = JSON.parse(readFileSync(new URL("examples/sensor-branch/sensor-branch.harness.json", root), "utf8"));
-  const dsub = planBodySvg(buildPlan(sensor).bodies.find((b) => b.connector.id === "P1"));
+  assert.match(planBodySvg(buildPlan(sensor).bodies.find((b) => b.connector.id === "P1")), /class="silhouette"/);
+  // The same D-sub as its datasheet shape, as it is drawn without its model.
+  const shaped = { ...sensor, connectors: sensor.connectors.map((c) => c.id === "P1"
+    ? { ...c, body: { shape: "dsub", length: 54.6, width: 30.8, height: 15.7, color: c.body.color } } : c) };
+  const dsub = planBodySvg(buildPlan(shaped).bodies.find((b) => b.connector.id === "P1"));
   assert.equal((dsub.match(/<path|<rect/g) || []).length >= 3, true, "backshell, flange and shell");
   const two = JSON.parse(readFileSync(new URL("examples/two-wire/two-wire.harness.json", root), "utf8"));
   assert.match(planBodySvg(buildPlan(two).bodies.find((b) => b.connector.id === "P1")), /stroke-dasharray/);
